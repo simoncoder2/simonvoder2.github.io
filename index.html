@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Material price per t</title>
+<meta name="claude:search" content="Phone-friendly calculator for the price per metric ton of an alloy or ore material. Enter base prices for chrome, nickel, molybdenum and iron (chrome and moly can be entered in dollars per lb or per t), then element percentages, factors and optional oversize and sorting deductions for actual and received material. Iron is the remainder. Shows the price difference between actual and received.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+/* Layout: single column on phone (base prices, actual, received, difference), two sheets side by side on wide screens. */
+:root {
+  --bg: #f3f4f5;
+  --surface: #ffffff;
+  --fg: #1b2227;
+  --muted: #5d6a73;
+  --line: #d6dbdf;
+  --accent: #1f5f7a;
+  --accent-soft: #e3eff4;
+  --up: #a3331f;
+  --down: #1b6b43;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14191c; --surface: #1d2428; --fg: #e6eaed; --muted: #94a2ab;
+    --line: #333e45; --accent: #6bb6d3; --accent-soft: #1f3640;
+    --up: #ee8a76; --down: #6fcf9a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14191c; --surface: #1d2428; --fg: #e6eaed; --muted: #94a2ab;
+  --line: #333e45; --accent: #6bb6d3; --accent-soft: #1f3640;
+  --up: #ee8a76; --down: #6fcf9a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-ui);
+  font-size: 15px; line-height: 1.35;
+  padding-block: 16px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 900px; margin: 0 auto; display: grid; gap: 12px; }
+h1 { font-size: 1.25rem; margin: 0; font-weight: 600; }
+h2 { font-size: 1rem; margin: 0 0 8px; font-weight: 600; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+.label { font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.label .unit { text-transform: none; }
+.note { color: var(--muted); font-size: .78rem; }
+
+/* inputs: 16px text prevents iOS zoom-on-focus, 44px height for thumbs */
+input[type="number"], select {
+  width: 100%; min-width: 0; height: 44px; font: inherit; font-size: 16px; font-family: var(--font-num);
+  color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 0 10px; font-variant-numeric: tabular-nums;
+}
+select { font-family: var(--font-ui); padding: 0 6px; }
+input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+
+.base { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.bfield { display: grid; gap: 4px; min-width: 0; align-content: start; }
+.bline { display: grid; grid-template-columns: minmax(0, 1fr) 76px; gap: 6px; }
+.bline .fixed { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; border: 1px solid var(--line); border-radius: 6px; height: 44px; }
+.conv { font-family: var(--font-num); font-size: .8rem; color: var(--accent); min-height: 1.1em; }
+
+.sheets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) minmax(0, 1fr) minmax(5.5rem, 1.2fr); gap: 8px; align-items: center; padding: 3px 0; }
+.row.head { padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.sym { font-weight: 600; }
+.num-out { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: .92rem; white-space: nowrap; }
+.auto {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px; height: 44px; padding: 0 10px;
+  background: var(--accent-soft); border-radius: 6px; font-family: var(--font-num); font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.auto small { font-family: var(--font-ui); font-size: .62rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.auto.bad { color: var(--up); }
+.warn { color: var(--up); font-size: .78rem; min-height: 0; margin: 4px 0 0; }
+.deduction { margin-top: 8px; }
+
+.total { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--fg); margin-top: 8px; padding-top: 8px; }
+.total b { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 1.3rem; font-weight: 500; }
+
+.diff { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.diff b { display: block; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 1.1rem; font-weight: 500; }
+.diff .main { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 10px; }
+.diff .main b { font-size: 1.7rem; }
+.pos { color: var(--up); } .neg { color: var(--down); }
+
+@media (min-width: 721px) {
+  .base { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sheets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel { padding: 14px; }
+}
+</style>
+
+</head>
+<body>
+<main>
+  <h1>Material price per t</h1>
+
+  <section class="panel" aria-labelledby="base-h">
+    <h2 id="base-h">Base price</h2>
+    <div class="base" id="base"></div>
+  </section>
+
+  <div class="sheets">
+    <section class="panel" id="sheet-actual" aria-labelledby="actual-h"></section>
+    <section class="panel" id="sheet-received" aria-labelledby="received-h"></section>
+  </div>
+
+  <section class="panel" aria-labelledby="diff-h" aria-live="polite">
+    <h2 id="diff-h">Actual vs. received</h2>
+    <div class="diff">
+      <div><span class="label">Actual / <span class="unit">t</span></span><b id="d-actual"></b></div>
+      <div><span class="label">Received / <span class="unit">t</span></span><b id="d-received"></b></div>
+      <div class="main"><span class="label">Difference (received − actual)</span><b id="d-diff"></b><span class="note" id="d-note"></span></div>
+    </div>
+  </section>
+  <small class="note" id="draft-status" role="status">Loading previous entries…</small>
+</main>
+
+<script>
+const LB_PER_T = 2204.62262; // 1 metric ton = 2204.62262 lb
+// lb: true means the price can be entered per lb or per t. rest: true means % is 100 minus the others.
+const ELEMENTS = [
+  { key: "cr", sym: "Cr", name: "Chrome",     price: 0,   unit: "lb", lb: true,  actual: [0, 0], received: [0, 0] },
+  { key: "ni", sym: "Ni", name: "Nickel",     price: 0, unit: "mt", lb: false, actual: [0, 0],  received: [0, 0] },
+  { key: "mo", sym: "Mo", name: "Molybdenum", price: 0,    unit: "lb", lb: true,  actual: [0, 0],  received: [0, 0] },
+  { key: "fe", sym: "Fe", name: "Fe",         price: 0,   unit: "mt", lb: false, rest: true, actual: [null, 0], received: [null, 0] },
+];
+const SHEETS = [
+  { id: "actual", title: "Actual material" },
+  { id: "received", title: "Received material" },
+];
+const DEDUCTIONS = [
+  { id: "oversize-price", label: "Oversize" },
+  { id: "sorting-cost", label: "Sorting costs" },
+];
+const $ = id => document.getElementById(id);
+const money = n => (n < 0 ? "−" : "") + "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+$("base").innerHTML = ELEMENTS.map(e => `
+  <div class="bfield">
+    <label class="label" for="base-${e.key}">${e.name} (${e.sym})</label>
+    <div class="bline">
+      <input type="number" id="base-${e.key}" min="0" step="any" inputmode="decimal" value="${e.price}">
+      ${e.lb
+        ? `<select id="unit-${e.key}" aria-label="${e.name} price unit"><option value="lb"${e.unit === "lb" ? " selected" : ""}>$/lb</option><option value="mt"${e.unit === "mt" ? " selected" : ""}>$/t</option></select>`
+        : `<div class="fixed">$/t</div>`}
+    </div>
+    <div class="conv" id="conv-${e.key}"></div>
+  </div>`).join("");
+
+SHEETS.forEach(s => {
+  $("sheet-" + s.id).innerHTML = `
+    <h2 id="${s.id}-h">${s.title}</h2>
+    <div class="row head label"><span></span><span>%</span><span>Factor</span><span class="num-out">Price</span></div>
+    ${ELEMENTS.map(e => `
+    <div class="row">
+      <span class="sym">${e.sym}</span>
+      ${e.rest
+        ? `<div class="auto" id="${s.id}-${e.key}-pct" aria-label="${e.name} percentage (remainder), ${s.title}"><span>0</span><small>rest</small></div>`
+        : `<input type="number" id="${s.id}-${e.key}-pct" aria-label="${e.name} percentage, ${s.title}" min="0" max="100" step="any" inputmode="decimal" value="${e[s.id][0]}">`}
+      <input type="number" id="${s.id}-${e.key}-fac" aria-label="${e.name} factor, ${s.title}" min="0" max="1" step="any" inputmode="decimal" value="${e[s.id][1]}">
+      <span class="num-out" id="${s.id}-${e.key}-out">$0.00</span>
+    </div>`).join("")}
+    <p class="warn" id="${s.id}-warn" hidden>Other elements add up to more than 100%.</p>
+    ${DEDUCTIONS.map(deduction => `
+    <div class="bfield deduction">
+      <label class="label" for="${s.id}-${deduction.id}">${deduction.label} (−)</label>
+      <div class="bline">
+        <input type="number" id="${s.id}-${deduction.id}" min="0" step="any" inputmode="decimal">
+        <div class="fixed">$/t</div>
+      </div>
+    </div>`).join("")}
+    <div class="total"><span class="label">Price per <span class="unit">t</span></span><b id="${s.id}-total">$0.00</b></div>`;
+});
+
+function basePerT(e) {
+  const v = Math.max(0, num($("base-" + e.key).value));
+  const unit = e.lb ? $("unit-" + e.key).value : "mt";
+  const perT = unit === "lb" ? v * LB_PER_T : v;
+  const conv = $("conv-" + e.key);
+  conv.textContent = unit === "lb" ? "= " + money(perT) + " / t" : "";
+  return perT;
+}
+
+function calc() {
+  const base = {};
+  ELEMENTS.forEach(e => base[e.key] = basePerT(e));
+  const totals = {};
+  SHEETS.forEach(s => {
+    let total = 0, others = 0;
+    ELEMENTS.forEach(e => {
+      if (!e.rest) others += clamp(num($(`${s.id}-${e.key}-pct`).value), 0, 100);
+    });
+    const remainder = 100 - others;
+    ELEMENTS.forEach(e => {
+      const pct = e.rest ? Math.max(0, remainder) : clamp(num($(`${s.id}-${e.key}-pct`).value), 0, 100);
+      const fac = clamp(num($(`${s.id}-${e.key}-fac`).value), 0, 1);
+      const price = (pct / 100) * fac * base[e.key];
+      total += price;
+      $(`${s.id}-${e.key}-out`).textContent = money(price);
+      if (e.rest) {
+        const box = $(`${s.id}-${e.key}-pct`);
+        box.firstElementChild.textContent = +remainder.toFixed(4);
+        box.classList.toggle("bad", remainder < 0);
+      }
+    });
+    $(s.id + "-warn").hidden = remainder >= 0;
+    const netTotal = DEDUCTIONS.reduce((net, deduction) =>
+      net - Math.max(0, num($(`${s.id}-${deduction.id}`).value)), total);
+    totals[s.id] = netTotal;
+    $(s.id + "-total").textContent = money(netTotal);
+  });
+  const diff = totals.received - totals.actual;
+  $("d-actual").textContent = money(totals.actual);
+  $("d-received").textContent = money(totals.received);
+  const d = $("d-diff");
+  d.textContent = (diff > 0 ? "+" : "") + money(diff);
+  d.className = diff > 0 ? "pos" : diff < 0 ? "neg" : "";
+  const direction = diff > 0 ? "higher" : "lower";
+  $("d-note").textContent = diff === 0 ? "No difference" :
+    totals.actual === 0 ? `Received is ${direction} than actual` :
+    `${Math.abs((diff / totals.actual) * 100).toFixed(2)}% ${direction} than actual`;
+}
+const draftPath = "/.netlify/functions/calculator-draft";
+const draftFields = [...document.querySelectorAll("main input, main select")];
+const draftStatus = $("draft-status");
+const pendingDraftKey = "calcmt.pendingDraft";
+const editedFields = new Set();
+try {
+  const pendingFields = JSON.parse(sessionStorage.getItem(pendingDraftKey) || "{}");
+  for (const field of draftFields) {
+    const value = pendingFields?.[field.id];
+    if (typeof value !== "string") continue;
+    field.value = value;
+    editedFields.add(field.id);
+  }
+} catch {}
+let draftReady = false;
+let draftLoading = false;
+let pendingSave = editedFields.size > 0;
+let revision = 0;
+let saveTimer;
+
+function bufferDraftEdits() {
+  try {
+    if (editedFields.size) {
+      const edits = draftFields.filter(field => editedFields.has(field.id)).map(field => [field.id, field.value]);
+      sessionStorage.setItem(pendingDraftKey, JSON.stringify(Object.fromEntries(edits)));
+    } else {
+      sessionStorage.removeItem(pendingDraftKey);
+    }
+  } catch {}
+}
+
+async function loadDraft() {
+  if (draftReady || draftLoading) return;
+  draftLoading = true;
+  try {
+    const response = await fetch(draftPath, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error();
+    const draft = await response.json();
+    if (draft) {
+      revision = draft.revision;
+      for (const field of draftFields) {
+        const value = draft.fields[field.id];
+        if (!editedFields.has(field.id) && typeof value === "string") field.value = value;
+      }
+      calc();
+    }
+    draftReady = true;
+    draftStatus.textContent = draft ? "Previous entries restored." : "Changes save automatically in this browser.";
+    if (pendingSave) void saveDraft();
+  } catch {
+    draftStatus.textContent = "Autosave is unavailable right now.";
+  } finally {
+    draftLoading = false;
+  }
+}
+
+async function saveDraft() {
+  clearTimeout(saveTimer);
+  if (!draftReady || !pendingSave) return;
+  pendingSave = false;
+  const saveRevision = revision = Math.max(Date.now(), revision + 1);
+  const fields = Object.fromEntries(draftFields.map(field => [field.id, field.value]));
+  try {
+    const response = await fetch(draftPath, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fields, revision: saveRevision }),
+      keepalive: true,
+    });
+    if (!response.ok) throw new Error();
+    if (revision === saveRevision && !pendingSave) {
+      editedFields.clear();
+      bufferDraftEdits();
+      draftStatus.textContent = "Changes saved for this browser.";
+    }
+  } catch {
+    if (revision === saveRevision) {
+      pendingSave = true;
+      draftStatus.textContent = "Changes aren’t saved yet.";
+    }
+  }
+}
+
+draftFields.forEach(field => field.addEventListener("input", () => {
+  calc();
+  editedFields.add(field.id);
+  bufferDraftEdits();
+  pendingSave = true;
+  clearTimeout(saveTimer);
+  if (draftReady) {
+    draftStatus.textContent = "Saving changes…";
+    saveTimer = setTimeout(saveDraft, 250);
+  } else {
+    void loadDraft();
+  }
+}));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void saveDraft();
+});
+window.addEventListener("pagehide", saveDraft);
+window.addEventListener("online", () => draftReady ? saveDraft() : loadDraft());
+document.querySelectorAll("input[type=number]").forEach(i => i.addEventListener("focus", () => i.select()));
+calc();
+void loadDraft();
+</script>
+</body>
+</html>
